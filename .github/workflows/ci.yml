@@ -18,7 +18,9 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # Pinned arm64 image (Xcode 16.x): macos-latest already resolves to macOS 26,
+    # and a future macOS 27 image would drop the macOS 11 deployment target.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
