@@ -1,6 +1,12 @@
 fn main() {
     #[cfg(target_os = "macos")]
     {
+        // Keep native objects aligned with the Rust deployment target. The
+        // bundled libxkbcommon must use the same value (scripts/build-xkbcommon.sh).
+        let deployment_target =
+            std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "11.0".to_owned());
+        let minimum_version_flag = format!("-mmacosx-version-min={deployment_target}");
+        println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
         // Use pkg-config so Homebrew/Nix/other setups can resolve dependencies.
         check_pkg_config("xkbcommon", "libxkbcommon");
         // AetherGlass's native AetherLang output is checked in so source builds
@@ -11,6 +17,7 @@ fn main() {
             .file(field)
             .opt_level(2)
             .flag("-fno-builtin")
+            .flag(&minimum_version_flag)
             .warnings(false)
             .compile("cocoa_way_glass");
         let opening = "src/container_mode/glass/opening.m";
@@ -18,6 +25,7 @@ fn main() {
         cc::Build::new()
             .file(opening)
             .flag("-fobjc-arc")
+            .flag(&minimum_version_flag)
             .compile("cocoa_way_opening");
         println!("cargo:rustc-link-lib=framework=CoreGraphics");
         println!("cargo:rustc-link-lib=framework=AppKit");

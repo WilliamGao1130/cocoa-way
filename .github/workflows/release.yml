@@ -10,11 +10,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: '11.0'
 
 jobs:
   build-macos:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -31,8 +32,27 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Install dependencies
-        run: brew install libxkbcommon pkg-config
+      - name: Install build dependencies
+        run: brew install pkg-config meson ninja xkeyboard-config
+
+      - name: Install Rosetta for x86_64 builds and smoke tests
+        run: sudo softwareupdate --install-rosetta --agree-to-license || true
+
+      - name: Build pinned libxkbcommon for macOS 11
+        run: |
+          scripts/build-xkbcommon.sh --arch arm64 --prefix "${RUNNER_TEMP}/xkbcommon-arm64" --minimum 11.0
+          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon-x86_64" --minimum 11.0
+          for prefix in "${RUNNER_TEMP}/xkbcommon-arm64" "${RUNNER_TEMP}/xkbcommon-x86_64"; do
+            test -f "${prefix}/lib/pkgconfig/xkbcommon.pc"
+          done
+          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-arm64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
+          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-x86_64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
+
+      - name: Record xkeyboard-config data
+        run: |
+          XKB_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"
+          test -f "${XKB_ROOT}/rules/evdev"
+          echo "XKB_CONFIG_ROOT=${XKB_ROOT}" >> "${GITHUB_ENV}"
 
       - name: Verify release version and architecture
         run: |
@@ -52,25 +72,49 @@ jobs:
         run: python3 scripts/check-supplychain.py --verify-upstreams
 
       - name: Run tests
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
         run: cargo test --workspace --locked
 
-      - name: Build for arm64
+      - name: Build arm64 binaries
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
         run: cargo build --release --bins --locked
 
-      - name: Create and verify app with the CI-tested bundling path
-        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch arm64
+      - name: Build x86_64 binaries
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-x86_64/lib/pkgconfig
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --bins --locked --target x86_64-apple-darwin
+
+      - name: Create and verify arm64 app
+        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch arm64 --minimum 11.0
 
       - name: Ensure validation did not mutate dependency inputs
         run: git diff --exit-code -- Cargo.toml Cargo.lock test-client/Cargo.toml vendor Formula
 
-      - name: Create ZIP archive
-        run: zip -r "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" Cocoa-Way.app
+      - name: Create arm64 archives
+        run: |
+          zip -r "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" Cocoa-Way.app
+          hdiutil create -volname "Cocoa-Way" -srcfolder Cocoa-Way.app -ov -format UDZO "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg"
+          rm -rf Cocoa-Way.app
 
-      - name: Create DMG
-        run: hdiutil create -volname "Cocoa-Way" -srcfolder Cocoa-Way.app -ov -format UDZO "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg"
+      - name: Create and verify x86_64 app
+        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch x86_64 --minimum 11.0 --bin-dir target/x86_64-apple-darwin/release
+
+      - name: Create x86_64 archives
+        run: |
+          zip -r "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.zip" Cocoa-Way.app
+          hdiutil create -volname "Cocoa-Way" -srcfolder Cocoa-Way.app -ov -format UDZO "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.dmg"
 
       - name: Calculate SHA256
-        run: shasum -a 256 "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg" > SHA256SUMS
+        run: |
+          shasum -a 256 \
+            "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" \
+            "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg" \
+            "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.zip" \
+            "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.dmg" > SHA256SUMS
 
       - name: Upload Draft Release Assets
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -80,6 +124,8 @@ jobs:
           files: |
             Cocoa-Way-${{ github.ref_name }}-arm64-macos.zip
             Cocoa-Way-${{ github.ref_name }}-arm64-macos.dmg
+            Cocoa-Way-${{ github.ref_name }}-x86_64-macos.zip
+            Cocoa-Way-${{ github.ref_name }}-x86_64-macos.dmg
             SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

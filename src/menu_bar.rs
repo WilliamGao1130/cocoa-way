@@ -241,10 +241,19 @@ declare_class!(
     }
 );
 
+#[allow(deprecated)]
 fn activate_application() {
     if let Some(mtm) = MainThreadMarker::new() {
         unsafe {
-            NSApplication::sharedApplication(mtm).activate();
+            let app = NSApplication::sharedApplication(mtm);
+            // activate() is macOS 14+. Older systems still use the option-based
+            // call that v1.0.0 shipped with.
+            let supports_activate: bool = msg_send![&*app, respondsToSelector: sel!(activate)];
+            if supports_activate {
+                app.activate();
+            } else {
+                app.activateIgnoringOtherApps(true);
+            }
         }
     }
 }
@@ -946,6 +955,15 @@ unsafe fn install_status_menu(
                     Some(&NSString::from_str("Cocoa-Way")),
                 ) {
                     image.setTemplate(true);
+                    image.setSize(objc2_foundation::NSSize {
+                        width: 18.0,
+                        height: 18.0,
+                    });
+                    button.setImage(Some(&image));
+                    button.setImagePosition(objc2_app_kit::NSCellImagePosition::NSImageLeft);
+                } else if let Some(image) =
+                    NSApplication::sharedApplication(mtm).applicationIconImage()
+                {
                     image.setSize(objc2_foundation::NSSize {
                         width: 18.0,
                         height: 18.0,

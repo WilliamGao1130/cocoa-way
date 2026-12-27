@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-    echo "usage: $0 <path-to-app-bundle>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+    echo "usage: $0 <path-to-app-bundle> [expected-minimum-macos]" >&2
     exit 1
 fi
 
 APP_DIR=$1
+EXPECTED_MIN=${2:-}
 MAIN_BIN="${APP_DIR}/Contents/MacOS/cocoa-way"
 FRAMEWORKS_DIR="${APP_DIR}/Contents/Frameworks"
 RESOURCES_DIR="${APP_DIR}/Contents/Resources"
@@ -175,6 +176,16 @@ for current in "${QUEUE[@]}"; do
         minimum && ($1 == "minos" || $1 == "version") { print $2; minimum = 0 }
     ')
 done
+if [[ -n "${EXPECTED_MIN}" ]]; then
+    if [[ $(version_number "${MIN_MACOS}") -gt $(version_number "${EXPECTED_MIN}") ]]; then
+        echo "error: bundled binaries require macOS ${MIN_MACOS}, above the requested ${EXPECTED_MIN}" >&2
+        echo "error: rebuild libxkbcommon with scripts/build-xkbcommon.sh instead of using a newer bottle" >&2
+        exit 1
+    fi
+    if [[ $(version_number "${MIN_MACOS}") -lt $(version_number "${EXPECTED_MIN}") ]]; then
+        MIN_MACOS=${EXPECTED_MIN}
+    fi
+fi
 /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion ${MIN_MACOS}" "${APP_DIR}/Contents/Info.plist"
 printf 'Bundled app requires macOS %s or later\n' "${MIN_MACOS}"
 

@@ -29,8 +29,14 @@ Use stable Rust on macOS. The dependencies and checks below match
 [CI](.github/workflows/ci.yml); install dependencies if needed:
 
 ```sh
-brew install libxkbcommon pkg-config
+brew install pkg-config meson ninja xkeyboard-config
+scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 11.0
+export PKG_CONFIG_PATH="$PWD/.deps/xkbcommon/lib/pkgconfig"
+export XKB_CONFIG_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"
 ```
+
+Do not substitute Homebrew's `libxkbcommon` bottle when validating the macOS 11
+bundle: its deployment target is newer and the bundle check will reject it.
 
 - [ ] `cargo fmt --all --check`
 - [ ] `python3 scripts/vendor-smithay.py` (Python 3.11+) verifies vendored sources.

@@ -14,11 +14,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: '11.0'
 
 jobs:
   macos:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,8 +35,27 @@ jobs:
           toolchain: stable
           components: rustfmt
 
-      - name: Install dependencies
-        run: brew install libxkbcommon pkg-config
+      - name: Install build dependencies
+        run: brew install pkg-config meson ninja xkeyboard-config
+
+      - name: Install Rosetta for x86_64 builds and smoke tests
+        run: sudo softwareupdate --install-rosetta --agree-to-license || true
+
+      - name: Build pinned libxkbcommon for macOS 11
+        run: |
+          scripts/build-xkbcommon.sh --arch arm64 --prefix "${RUNNER_TEMP}/xkbcommon-arm64" --minimum 11.0
+          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon-x86_64" --minimum 11.0
+          for prefix in "${RUNNER_TEMP}/xkbcommon-arm64" "${RUNNER_TEMP}/xkbcommon-x86_64"; do
+            test -f "${prefix}/lib/pkgconfig/xkbcommon.pc"
+          done
+          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-arm64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
+          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-x86_64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
+
+      - name: Record xkeyboard-config data
+        run: |
+          XKB_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"
+          test -f "${XKB_ROOT}/rules/evdev"
+          echo "XKB_CONFIG_ROOT=${XKB_ROOT}" >> "${GITHUB_ENV}"
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -52,13 +72,27 @@ jobs:
         run: python3 scripts/check-supplychain.py --verify-upstreams
 
       - name: Run tests
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
         run: cargo test --workspace --locked
 
-      - name: Build release binaries
+      - name: Build arm64 release binaries
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
         run: cargo build --release --bins --locked
 
-      - name: Exercise release bundling and transitive dylib checks
-        run: python3 scripts/supplychain-bundle.py target/supplychain/Cocoa-Way.app
+      - name: Build x86_64 release binaries
+        env:
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-x86_64/lib/pkgconfig
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --bins --locked --target x86_64-apple-darwin
+
+      - name: Exercise arm64 release bundling and transitive dylib checks
+        run: python3 scripts/supplychain-bundle.py target/supplychain/Cocoa-Way.app --arch arm64 --minimum 11.0
+
+      - name: Exercise x86_64 release bundling and transitive dylib checks
+        run: python3 scripts/supplychain-bundle.py target/supplychain-x86_64/Cocoa-Way.app --arch x86_64 --minimum 11.0 --bin-dir target/x86_64-apple-darwin/release
 
       - name: Ensure validation did not mutate dependency inputs
         run: git diff --exit-code -- Cargo.toml Cargo.lock test-client/Cargo.toml vendor Formula

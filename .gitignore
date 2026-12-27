@@ -1,5 +1,6 @@
 target/
 build/
+.deps/
 .DS_Store
 *.log
 **/.git/

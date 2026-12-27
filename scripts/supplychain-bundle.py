@@ -4,6 +4,10 @@
 Requires already-built --locked release binaries and native macOS tools. Never
 downloads or starts a container/VM/image. Refuses an existing output directory.
 Use --check to verify an existing bundle without changing it.
+
+Use --bin-dir for a cross target (for example
+target/x86_64-apple-darwin/release) and --minimum to pin LSMinimumSystemVersion.
+Bundling fails if a linked Mach-O requires a newer macOS than --minimum.
 """
 
 import argparse
@@ -79,7 +83,7 @@ def resolve_dependency(name, binary, executable, search_paths, app):
     return inside(expand_path(name, binary, executable), app)
 
 
-def check_bundle(app, version, arch):
+def check_bundle(app, version, arch, minimum):
     app = app.resolve()
     with (app / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
@@ -91,6 +95,7 @@ def check_bundle(app, version, arch):
     for name in ("LICENSE", "NOTICE"):
         inside(app / "Contents/Resources/AetherGlass" / name, app)
     declared_minimum = version_tuple(info["LSMinimumSystemVersion"])
+    require(declared_minimum == version_tuple(minimum), "Bundle declares an unexpected minimum macOS version")
     binaries = [app / "Contents/MacOS" / name for name in EXECUTABLES]
     framework_dir = app / "Contents/Frameworks"
     require(framework_dir.is_dir() and not framework_dir.is_symlink(), "Missing/invalid Frameworks directory")
@@ -143,14 +148,16 @@ def check_bundle(app, version, arch):
     print(f"Verified {len(binaries)} executables, {len(libraries)} transitive dylibs, resources and ad-hoc signatures")
 
 
-def create_bundle(app, version):
+def create_bundle(app, version, minimum, bin_dir):
     require(not app.exists() and not app.is_symlink(), f"Output already exists: {app}")
     binaries = app / "Contents/MacOS"
     resources = app / "Contents/Resources"
     binaries.mkdir(parents=True)
     resources.mkdir()
     for name in EXECUTABLES:
-        shutil.copy2(ROOT / "target/release" / name, binaries / name)
+        source = bin_dir / name
+        require(source.is_file(), f"Missing release binary: {source}")
+        shutil.copy2(source, binaries / name)
     shutil.copy2(ROOT / "assets/AppIcon.icns", resources / "AppIcon.icns")
     credits = resources / "AetherGlass"
     credits.mkdir()
@@ -161,13 +168,13 @@ def create_bundle(app, version):
         "CFBundleName": "Cocoa-Way", "CFBundleDisplayName": "Cocoa-Way",
         "CFBundleVersion": version, "CFBundleShortVersionString": version,
         "CFBundlePackageType": "APPL", "CFBundleIconFile": "AppIcon.icns",
-        "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True,
+        "LSMinimumSystemVersion": minimum, "NSHighResolutionCapable": True,
         "LSApplicationCategoryType": "public.app-category.developer-tools",
     }
     with (app / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(info, stream)
     run("bash", "scripts/bundle-example-resources.sh", str(resources / "container-images"))
-    run("bash", "scripts/bundle-macos-app.sh", str(app))
+    run("bash", "scripts/bundle-macos-app.sh", str(app), minimum)
 
 
 def main():
@@ -175,15 +182,20 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("--version")
     parser.add_argument("--arch", default=platform.machine())
+    parser.add_argument("--minimum", default="11.0", help="LSMinimumSystemVersion to declare")
+    parser.add_argument("--bin-dir", type=Path, help="release binary directory (default: target/release)")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     require(platform.system() == "Darwin", "Native macOS bundle tools are required")
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
     require(args.version in (None, version), "Release tag/package version mismatch")
     app = args.app.absolute()
+    bin_dir = args.bin_dir or Path("target/release")
+    if not bin_dir.is_absolute():
+        bin_dir = ROOT / bin_dir
     if not args.check:
-        create_bundle(app, version)
-    check_bundle(app, version, args.arch)
+        create_bundle(app, version, args.minimum, bin_dir)
+    check_bundle(app, version, args.arch, args.minimum)
 
 
 if __name__ == "__main__":

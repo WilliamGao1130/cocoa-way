@@ -6,7 +6,7 @@
 [![Build Status](https://github.com/J-x-Z/cocoa-way/actions/workflows/release.yml/badge.svg)](https://github.com/J-x-Z/cocoa-way/actions)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Rust](https://img.shields.io/badge/Rust-stable-orange.svg)](https://www.rust-lang.org/)
-[![macOS](https://img.shields.io/badge/macOS-native-black.svg)](https://www.apple.com/macos/)
+[![macOS](https://img.shields.io/badge/macOS-11.0%2B-black.svg)](https://www.apple.com/macos/)
 [![Mentioned in Awesome Rust](https://awesome.re/mentioned-badge.svg)](https://github.com/rust-unofficial/awesome-rust)
 [![Awesome Mac](https://img.shields.io/badge/Awesome-macOS-black?logo=apple)](https://github.com/jaywcjlove/awesome-mac)
 
@@ -82,20 +82,29 @@ brew install cocoa-way waypipe-darwin
 
 ### Release archive
 
-Download the current `.dmg` or `.zip` from [GitHub Releases](https://github.com/J-x-Z/cocoa-way/releases).
+Download the current `.dmg` or `.zip` from [GitHub Releases](https://github.com/J-x-Z/cocoa-way/releases). Releases provide separate `arm64` and `x86_64` archives; both target macOS 11.0 or later. Intel Macs use the `x86_64` archive.
 
-The app bundle declares the minimum macOS version required by its bundled native libraries. Apple Container separately requires macOS 26 on Apple silicon. Release apps are ad-hoc signed, not Apple-notarized; if macOS blocks a trusted download, review the release and use **System Settings > Privacy & Security > Open Anyway** rather than disabling Gatekeeper globally.
+The app bundle declares the minimum macOS version required by its bundled native libraries, and the release build fails if a bundled library requires a newer macOS than the target. Apple Container separately requires macOS 26 on Apple silicon. Release apps are ad-hoc signed, not Apple-notarized; if macOS blocks a trusted download, review the release and use **System Settings > Privacy & Security > Open Anyway** rather than disabling Gatekeeper globally.
+
+On macOS 11, use the prebuilt archive: Homebrew no longer runs on macOS 11, and current Homebrew bottles target newer systems.
 
 ### Build from source
 
 ```bash
-brew install libxkbcommon pkg-config
+brew install pkg-config meson ninja xkeyboard-config
 git clone https://github.com/J-x-Z/cocoa-way.git
 cd cocoa-way
-cargo build --release
+scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 11.0
+export PKG_CONFIG_PATH="$PWD/.deps/xkbcommon/lib/pkgconfig"
+export XKB_CONFIG_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"
+MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release
 ```
 
-`waypipe-darwin` is required on the Mac for transported applications. We recommend [Waypipe-Darwin 0.11.3](https://github.com/J-x-Z/waypipe-darwin/releases/tag/v0.11.3-darwin.1). The Linux host or GUI-ready container image also needs a compatible Waypipe server.
+Do not link Homebrew's `libxkbcommon` bottle when producing a macOS 11 app: its deployment target currently promotes the bundle to a newer macOS. `scripts/build-xkbcommon.sh` pins libxkbcommon 1.13.3, verifies its checksum, and builds it with the requested deployment target. On Intel hosts, use `--arch x86_64`. To cross-compile on Apple silicon, build the x86_64 prefix with `--arch x86_64`, point `PKG_CONFIG_PATH` at that prefix, and pass `--target x86_64-apple-darwin` to Cargo plus `--bin-dir target/x86_64-apple-darwin/release` to `scripts/supplychain-bundle.py`.
+
+On macOS 11 itself Homebrew is unavailable; use the prebuilt `x86_64` archive instead of the Homebrew commands above. Source builds on that system require Python 3 with `meson`/`ninja` and an `xkeyboard-config` data tree.
+
+`waypipe-darwin` is required on the Mac for transported applications. We recommend [Waypipe-Darwin 0.11.3](https://github.com/J-x-Z/waypipe-darwin/releases/tag/v0.11.3-darwin.1). Verify that the installed Waypipe binary itself supports the target macOS version; a newer Homebrew bottle can require a newer macOS than Cocoa-Way. The Linux host or GUI-ready container image also needs a compatible Waypipe server.
 
 An explicit `waypipe_path` in a profile takes precedence. Otherwise, the app and `run_waypipe.sh` check `COCOA_WAY_WAYPIPE` (an executable path), then `PATH`, then standard package manager locations. Remove an old development override to follow Homebrew upgrades.
 
@@ -266,6 +275,8 @@ cargo build --release --bins --locked
 ```
 
 Smithay is vendored from a pinned official upstream revision with proven frontend backports, one Darwin read-only keymap-file patch, and standalone packaging metadata. Sources and checksums are recorded in [`vendor/sources.toml`](vendor/sources.toml); normal builds are offline and do not need a separately maintained Smithay Universal checkout. To reproduce the vendor tree from a local upstream clone containing the pinned commits, run `python3 scripts/vendor-smithay.py --source /path/to/smithay` (Python 3.11+).
+
+Legacy macOS 11 bundles pin libxkbcommon 1.13.3 through `scripts/build-xkbcommon.sh`; its first run downloads and checksum-verifies the source archive, then builds from the cached tree without network access.
 
 `waypipe-darwin` remains an external upstream-based port for Darwin FD/SHM and lifecycle compatibility. Winit and the native Objective-C bindings remain pinned. Wayland readiness now wakes the event loop directly; Metal remains the normal renderer. The native frame-source experiment is disabled by default and is not required for the demo or ordinary use.
 
