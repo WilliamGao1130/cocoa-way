@@ -96,6 +96,29 @@ for tool in meson ninja clang pkg-config install_name_tool lipo shasum tar curl 
     fi
 done
 
+# libxkbcommon generates its keymap parser with bison >= 3.6. macOS ships an
+# ancient /usr/bin/bison and Homebrew's bison is keg-only, so prefer the
+# Homebrew copy when the first bison on PATH is too old.
+bison_is_recent() {
+    local bin=$1
+    [[ -n "${bin}" && -x "${bin}" ]] || return 1
+    "${bin}" --version 2>/dev/null | head -1 |
+        awk '{ split($NF, v, "."); exit !(v[1] > 3 || (v[1] == 3 && v[2] >= 6)) }'
+}
+
+if ! bison_is_recent "$(command -v bison || true)"; then
+    brew_bison="$(brew --prefix bison 2>/dev/null || true)/bin/bison"
+    if bison_is_recent "${brew_bison}"; then
+        PATH="$(dirname "${brew_bison}"):${PATH}"
+        export PATH
+    fi
+fi
+
+if ! bison_is_recent "$(command -v bison || true)"; then
+    echo "error: libxkbcommon requires bison >= 3.6 (run: brew install bison)" >&2
+    exit 1
+fi
+
 mkdir -p "${prefix}"
 prefix=$(cd "${prefix}" && pwd -P)
 

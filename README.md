@@ -91,7 +91,7 @@ On macOS 11, use the prebuilt archive: Homebrew no longer runs on macOS 11, and 
 ### Build from source
 
 ```bash
-brew install pkg-config meson ninja xkeyboard-config
+brew install pkg-config meson ninja bison xkeyboard-config
 git clone https://github.com/J-x-Z/cocoa-way.git
 cd cocoa-way
 scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 11.0

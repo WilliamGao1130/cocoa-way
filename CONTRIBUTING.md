@@ -29,7 +29,7 @@ Use stable Rust on macOS. The dependencies and checks below match
 [CI](.github/workflows/ci.yml); install dependencies if needed:
 
 ```sh
-brew install pkg-config meson ninja xkeyboard-config
+brew install pkg-config meson ninja bison xkeyboard-config
 scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 11.0
 export PKG_CONFIG_PATH="$PWD/.deps/xkbcommon/lib/pkgconfig"
 export XKB_CONFIG_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"

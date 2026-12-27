@@ -36,7 +36,7 @@ jobs:
           components: rustfmt
 
       - name: Install build dependencies
-        run: brew install pkg-config meson ninja xkeyboard-config
+        run: brew install pkg-config meson ninja bison xkeyboard-config
 
       - name: Install Rosetta for x86_64 builds and smoke tests
         run: sudo softwareupdate --install-rosetta --agree-to-license || true
