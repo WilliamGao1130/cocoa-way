@@ -82,7 +82,7 @@ brew install cocoa-way waypipe-darwin
 
 ### Release archive
 
-Download the current `.dmg` or `.zip` from [GitHub Releases](https://github.com/J-x-Z/cocoa-way/releases). Releases provide separate `arm64` and `x86_64` archives; both target macOS 11.0 or later. Intel Macs use the `x86_64` archive.
+Download the current `.dmg` or `.zip` from [GitHub Releases](https://github.com/J-x-Z/cocoa-way/releases). This fork currently publishes the `x86_64` archive only; it targets macOS 11.0 or later. Apple silicon Macs build from source on that Mac until an `arm64` release job is re-enabled.
 
 The app bundle declares the minimum macOS version required by its bundled native libraries, and the release build fails if a bundled library requires a newer macOS than the target. Apple Container separately requires macOS 26 on Apple silicon. Release apps are ad-hoc signed, not Apple-notarized; if macOS blocks a trusted download, review the release and use **System Settings > Privacy & Security > Open Anyway** rather than disabling Gatekeeper globally.
 

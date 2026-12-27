@@ -14,9 +14,9 @@ env:
 
 jobs:
   build-macos:
-    # Pinned arm64 image (Xcode 16.x): macos-latest already resolves to macOS 26,
-    # and a future macOS 27 image would drop the macOS 11 deployment target.
-    runs-on: macos-15
+    # Pinned Intel image (Xcode 16.x): macOS arm64 hosted runners hit capacity
+    # queues, and a future macOS 27 image would drop the macOS 11 deployment target.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     permissions:
       contents: write
@@ -37,18 +37,11 @@ jobs:
       - name: Install build dependencies
         run: brew install pkg-config meson ninja bison xkeyboard-config
 
-      - name: Install Rosetta for x86_64 builds and smoke tests
-        run: sudo softwareupdate --install-rosetta --agree-to-license || true
-
       - name: Build pinned libxkbcommon for macOS 11
         run: |
-          scripts/build-xkbcommon.sh --arch arm64 --prefix "${RUNNER_TEMP}/xkbcommon-arm64" --minimum 11.0
-          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon-x86_64" --minimum 11.0
-          for prefix in "${RUNNER_TEMP}/xkbcommon-arm64" "${RUNNER_TEMP}/xkbcommon-x86_64"; do
-            test -f "${prefix}/lib/pkgconfig/xkbcommon.pc"
-          done
-          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-arm64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
-          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon-x86_64/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
+          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon" --minimum 11.0
+          test -f "${RUNNER_TEMP}/xkbcommon/lib/pkgconfig/xkbcommon.pc"
+          test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
 
       - name: Record xkeyboard-config data
         run: |
@@ -58,7 +51,7 @@ jobs:
 
       - name: Verify release version and architecture
         run: |
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = x86_64
           PACKAGE_VERSION=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json, sys; print(next(package["version"] for package in json.load(sys.stdin)["packages"] if package["name"] == "cocoa-way"))')
           test "${GITHUB_REF_NAME}" = "v${PACKAGE_VERSION}"
 
@@ -75,35 +68,19 @@ jobs:
 
       - name: Run tests
         env:
-          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon/lib/pkgconfig
         run: cargo test --workspace --locked
 
-      - name: Build arm64 binaries
+      - name: Build release binaries
         env:
-          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-arm64/lib/pkgconfig
+          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon/lib/pkgconfig
         run: cargo build --release --bins --locked
 
-      - name: Build x86_64 binaries
-        env:
-          PKG_CONFIG_PATH: ${{ runner.temp }}/xkbcommon-x86_64/lib/pkgconfig
-        run: |
-          rustup target add x86_64-apple-darwin
-          cargo build --release --bins --locked --target x86_64-apple-darwin
-
-      - name: Create and verify arm64 app
-        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch arm64 --minimum 11.0
+      - name: Create and verify x86_64 app
+        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch x86_64 --minimum 11.0
 
       - name: Ensure validation did not mutate dependency inputs
         run: git diff --exit-code -- Cargo.toml Cargo.lock test-client/Cargo.toml vendor Formula
-
-      - name: Create arm64 archives
-        run: |
-          zip -r "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" Cocoa-Way.app
-          hdiutil create -volname "Cocoa-Way" -srcfolder Cocoa-Way.app -ov -format UDZO "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg"
-          rm -rf Cocoa-Way.app
-
-      - name: Create and verify x86_64 app
-        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch x86_64 --minimum 11.0 --bin-dir target/x86_64-apple-darwin/release
 
       - name: Create x86_64 archives
         run: |
@@ -113,8 +90,6 @@ jobs:
       - name: Calculate SHA256
         run: |
           shasum -a 256 \
-            "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.zip" \
-            "Cocoa-Way-${GITHUB_REF_NAME}-arm64-macos.dmg" \
             "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.zip" \
             "Cocoa-Way-${GITHUB_REF_NAME}-x86_64-macos.dmg" > SHA256SUMS
 
@@ -124,8 +99,6 @@ jobs:
           draft: true
           fail_on_unmatched_files: true
           files: |
-            Cocoa-Way-${{ github.ref_name }}-arm64-macos.zip
-            Cocoa-Way-${{ github.ref_name }}-arm64-macos.dmg
             Cocoa-Way-${{ github.ref_name }}-x86_64-macos.zip
             Cocoa-Way-${{ github.ref_name }}-x86_64-macos.dmg
             SHA256SUMS
