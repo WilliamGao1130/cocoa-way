@@ -35,7 +35,16 @@ jobs:
           toolchain: stable
 
       - name: Install build dependencies
-        run: brew install pkg-config meson ninja bison xkeyboard-config
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          # Homebrew is Tier 3 on Intel macOS and building its meson chain pulls
+          # python@3.15 from source, whose link step conflicts with the image's
+          # Python framework. Install meson/ninja with pip instead.
+          python3 -m pip install --disable-pip-version-check meson ninja
+          brew install pkg-config bison xkeyboard-config
+          meson --version
+          ninja --version
 
       - name: Build pinned libxkbcommon for macOS 11
         run: |
