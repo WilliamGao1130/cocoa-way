@@ -950,10 +950,15 @@ unsafe fn install_status_menu(
         });
         unsafe {
             if let Some(button) = item.button(mtm) {
-                if let Some(image) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                    &NSString::from_str("display"),
-                    Some(&NSString::from_str("Cocoa-Way")),
-                ) {
+                let symbol = if crate::apple_runtime::supports_sf_symbols() {
+                    NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                        &NSString::from_str("display"),
+                        Some(&NSString::from_str("Cocoa-Way")),
+                    )
+                } else {
+                    None
+                };
+                if let Some(image) = symbol {
                     image.setTemplate(true);
                     image.setSize(objc2_foundation::NSSize {
                         width: 18.0,

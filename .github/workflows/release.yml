@@ -10,12 +10,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  MACOSX_DEPLOYMENT_TARGET: '11.0'
+  MACOSX_DEPLOYMENT_TARGET: '10.15'
 
 jobs:
   build-macos:
     # Pinned Intel image (Xcode 16.x): macOS arm64 hosted runners hit capacity
-    # queues, and a future macOS 27 image would drop the macOS 11 deployment target.
+    # queues, and a future macOS 27 image would drop the macOS 10.15 deployment target.
     runs-on: macos-15-intel
     timeout-minutes: 60
     permissions:
@@ -46,9 +46,9 @@ jobs:
           meson --version
           ninja --version
 
-      - name: Build pinned libxkbcommon for macOS 11
+      - name: Build pinned libxkbcommon for macOS 10.15
         run: |
-          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon" --minimum 11.0
+          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon" --minimum 10.15
           test -f "${RUNNER_TEMP}/xkbcommon/lib/pkgconfig/xkbcommon.pc"
           test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
 
@@ -86,7 +86,7 @@ jobs:
         run: cargo build --release --bins --locked
 
       - name: Create and verify x86_64 app
-        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch x86_64 --minimum 11.0
+        run: python3 scripts/supplychain-bundle.py Cocoa-Way.app --version "${GITHUB_REF_NAME#v}" --arch x86_64 --minimum 10.15
 
       - name: Ensure validation did not mutate dependency inputs
         run: git diff --exit-code -- Cargo.toml Cargo.lock test-client/Cargo.toml vendor Formula

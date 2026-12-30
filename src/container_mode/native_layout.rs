@@ -231,6 +231,9 @@ pub(super) fn button(
 }
 
 pub(super) fn symbol_image(name: &str, description: &str) -> Option<Retained<NSImage>> {
+    if !crate::apple_runtime::supports_sf_symbols() {
+        return None;
+    }
     let description = NSString::from_str(description);
     // Symbols introduced after the deployment target are absent on older Macs.
     [name, "square.grid.2x2", "circle"]

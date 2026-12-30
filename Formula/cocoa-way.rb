@@ -22,7 +22,7 @@ class CocoaWay < Formula
       Cocoa-Way runs Linux GUI applications and container desktops on macOS.
 
       This formula builds against Homebrew's libxkbcommon and follows Homebrew's
-      macOS support. On macOS 11, use the prebuilt x86_64 release archive instead.
+      macOS support. On macOS 11 or earlier, use the prebuilt x86_64 release archive instead.
 
       Quick start:
         1. Start the compositor:

@@ -182,7 +182,7 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("--version")
     parser.add_argument("--arch", default=platform.machine())
-    parser.add_argument("--minimum", default="11.0", help="LSMinimumSystemVersion to declare")
+    parser.add_argument("--minimum", default="10.15", help="LSMinimumSystemVersion to declare")
     parser.add_argument("--bin-dir", type=Path, help="release binary directory (default: target/release)")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()

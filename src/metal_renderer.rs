@@ -592,6 +592,13 @@ impl MetalRenderer {
                 );
                 let trace = self.trace.clone();
                 let callback_frames = traced_frames.clone();
+                // GPU start/end timestamps are newer Metal additions than the
+                // legacy deployment target; probe instead of sending a selector
+                // older macOS does not implement.
+                let supports_gpu_times: bool = objc2::msg_send![
+                    &*frame.command_buffer,
+                    respondsToSelector: objc2::sel!(GPUStartTime)
+                ];
                 let completed = block2::RcBlock::new(
                     move |command_buffer: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
                         let arrived = crate::latency_trace::now_ns();
@@ -603,18 +610,22 @@ impl MetalRenderer {
                             window,
                         );
                         if command_buffer.status() == MTLCommandBufferStatus::Completed {
-                            let started = command_buffer.GPUStartTime();
-                            let finished = command_buffer.GPUEndTime();
-                            for &id in &callback_frames {
-                                trace.gpu_execution(
-                                    started,
-                                    finished,
-                                    crate::latency_trace::Tags {
-                                        correlation_id: Some(crate::latency_trace::Tag::U64(id)),
-                                        window_id: Some(crate::latency_trace::Tag::U64(window)),
-                                        ..Default::default()
-                                    },
-                                );
+                            if supports_gpu_times {
+                                let started = command_buffer.GPUStartTime();
+                                let finished = command_buffer.GPUEndTime();
+                                for &id in &callback_frames {
+                                    trace.gpu_execution(
+                                        started,
+                                        finished,
+                                        crate::latency_trace::Tags {
+                                            correlation_id: Some(crate::latency_trace::Tag::U64(
+                                                id,
+                                            )),
+                                            window_id: Some(crate::latency_trace::Tag::U64(window)),
+                                            ..Default::default()
+                                        },
+                                    );
+                                }
                             }
                         } else {
                             trace.record_frame_at_ns(
@@ -630,29 +641,36 @@ impl MetalRenderer {
                 let () = objc2::msg_send![&*frame.command_buffer, addCompletedHandler: &*completed];
                 let trace = self.trace.clone();
                 let callback_frames = traced_frames.clone();
-                let block = block2::RcBlock::new(
-                    move |drawable: NonNull<ProtocolObject<dyn MTLDrawable>>| {
-                        let arrived = crate::latency_trace::now_ns();
-                        let presented = drawable.as_ref().presentedTime();
-                        trace.record_frame_at_ns(
-                            crate::latency_trace::Stage::MetalPresentedCallback,
-                            arrived,
-                            &callback_frames,
-                            window,
-                        );
-                        for id in &callback_frames {
-                            trace.presented(
-                                presented,
-                                crate::latency_trace::Tags {
-                                    correlation_id: Some(crate::latency_trace::Tag::U64(*id)),
-                                    window_id: Some(crate::latency_trace::Tag::U64(window)),
-                                    ..Default::default()
-                                },
+                // MTLDrawable presented callbacks arrived in macOS 10.15.4.
+                let supports_presented: bool = objc2::msg_send![
+                    &*frame.drawable,
+                    respondsToSelector: objc2::sel!(presentedTime)
+                ];
+                if supports_presented {
+                    let block = block2::RcBlock::new(
+                        move |drawable: NonNull<ProtocolObject<dyn MTLDrawable>>| {
+                            let arrived = crate::latency_trace::now_ns();
+                            let presented = drawable.as_ref().presentedTime();
+                            trace.record_frame_at_ns(
+                                crate::latency_trace::Stage::MetalPresentedCallback,
+                                arrived,
+                                &callback_frames,
+                                window,
                             );
-                        }
-                    },
-                );
-                let () = objc2::msg_send![&*frame.drawable, addPresentedHandler: &*block];
+                            for id in &callback_frames {
+                                trace.presented(
+                                    presented,
+                                    crate::latency_trace::Tags {
+                                        correlation_id: Some(crate::latency_trace::Tag::U64(*id)),
+                                        window_id: Some(crate::latency_trace::Tag::U64(window)),
+                                        ..Default::default()
+                                    },
+                                );
+                            }
+                        },
+                    );
+                    let () = objc2::msg_send![&*frame.drawable, addPresentedHandler: &*block];
+                }
             }
             // CAMetalDrawable implements MTLDrawable; cast via raw ObjC message send.
             let () = objc2::msg_send![&*frame.command_buffer, presentDrawable: &*frame.drawable];

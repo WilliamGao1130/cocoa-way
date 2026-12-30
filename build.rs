@@ -1,10 +1,10 @@
 fn main() {
     #[cfg(target_os = "macos")]
     {
-        // Keep native objects aligned with the Rust deployment target. The
-        // bundled libxkbcommon must use the same value (scripts/build-xkbcommon.sh).
+        // Keep native objects and the final link aligned with the deployment
+        // target; scripts/build-xkbcommon.sh must use the same value.
         let deployment_target =
-            std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "11.0".to_owned());
+            std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "10.15".to_owned());
         let minimum_version_flag = format!("-mmacosx-version-min={deployment_target}");
         println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
         // Use pkg-config so Homebrew/Nix/other setups can resolve dependencies.

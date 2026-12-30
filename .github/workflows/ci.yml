@@ -14,12 +14,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  MACOSX_DEPLOYMENT_TARGET: '11.0'
+  MACOSX_DEPLOYMENT_TARGET: '10.15'
 
 jobs:
   macos:
     # Pinned Intel image (Xcode 16.x): macOS arm64 hosted runners hit capacity
-    # queues, and a future macOS 27 image would drop the macOS 11 deployment target.
+    # queues, and a future macOS 27 image would drop the macOS 10.15 deployment target.
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -49,9 +49,9 @@ jobs:
           meson --version
           ninja --version
 
-      - name: Build pinned libxkbcommon for macOS 11
+      - name: Build pinned libxkbcommon for macOS 10.15
         run: |
-          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon" --minimum 11.0
+          scripts/build-xkbcommon.sh --arch x86_64 --prefix "${RUNNER_TEMP}/xkbcommon" --minimum 10.15
           test -f "${RUNNER_TEMP}/xkbcommon/lib/pkgconfig/xkbcommon.pc"
           test "$(PKG_CONFIG_PATH="${RUNNER_TEMP}/xkbcommon/lib/pkgconfig" pkg-config --modversion xkbcommon)" = "1.13.3"
 
@@ -86,16 +86,16 @@ jobs:
         run: cargo build --release --bins --locked
 
       - name: Exercise release bundling and transitive dylib checks
-        run: python3 scripts/supplychain-bundle.py target/supplychain/Cocoa-Way.app --arch x86_64 --minimum 11.0
+        run: python3 scripts/supplychain-bundle.py target/supplychain/Cocoa-Way.app --arch x86_64 --minimum 10.15
 
       - name: Package download artifact
-        run: ditto -c -k --keepParent target/supplychain/Cocoa-Way.app Cocoa-Way-x86_64-macos11.zip
+        run: ditto -c -k --keepParent target/supplychain/Cocoa-Way.app Cocoa-Way-x86_64-macos10.15.zip
 
       - name: Upload download artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Cocoa-Way-x86_64-macos11
-          path: Cocoa-Way-x86_64-macos11.zip
+          name: Cocoa-Way-x86_64-macos10.15
+          path: Cocoa-Way-x86_64-macos10.15.zip
           if-no-files-found: error
 
       - name: Ensure validation did not mutate dependency inputs

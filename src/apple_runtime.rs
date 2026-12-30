@@ -1,6 +1,8 @@
 //! Shared read-only Apple Container probes. Execution and UI caching stay outside
 //! this module; capability support does not imply that the service is running.
 
+use std::sync::OnceLock;
+
 use serde_json::Value;
 
 pub(crate) type Version = (u64, u64, u64);
@@ -187,6 +189,14 @@ pub(crate) fn validate_memory_args(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// SF Symbols (`+[NSImage imageWithSystemSymbolName:...]` and
+/// `NSImageSymbolConfiguration`) are macOS 11.0 API. macOS 10.15 falls back to
+/// plain images; a runtime class lookup keeps the newer class unlinked.
+pub(crate) fn supports_sf_symbols() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+    *SUPPORTED.get_or_init(|| objc2::runtime::AnyClass::get("NSImageSymbolConfiguration").is_some())
 }
 
 #[cfg(test)]

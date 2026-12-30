@@ -30,12 +30,15 @@ Use stable Rust on macOS. The dependencies and checks below match
 
 ```sh
 brew install pkg-config meson ninja bison xkeyboard-config
-scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 11.0
+scripts/build-xkbcommon.sh --arch "$(uname -m)" --prefix "$PWD/.deps/xkbcommon" --minimum 10.15
 export PKG_CONFIG_PATH="$PWD/.deps/xkbcommon/lib/pkgconfig"
 export XKB_CONFIG_ROOT="$(brew --prefix xkeyboard-config)/share/X11/xkb"
+export MACOSX_DEPLOYMENT_TARGET=10.15
 ```
 
-Do not substitute Homebrew's `libxkbcommon` bottle when validating the macOS 11
+The 10.15 deployment target needs Xcode 16.x; Xcode 26 and newer require macOS 11 or later.
+
+Do not substitute Homebrew's `libxkbcommon` bottle when validating the macOS 10.15
 bundle: its deployment target is newer and the bundle check will reject it.
 
 - [ ] `cargo fmt --all --check`

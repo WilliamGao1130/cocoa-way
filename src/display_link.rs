@@ -139,7 +139,7 @@ impl NativeFrameSource {
             return Ok(None);
         }
         // The public class/protocol were introduced in macOS 14. Runtime lookup
-        // avoids linking new class symbols into the macOS 11 deployment target.
+        // avoids linking new class symbols into the 10.15 deployment target.
         let Some(class) = AnyClass::get("CAMetalDisplayLink") else {
             return Ok(None);
         };

@@ -284,12 +284,14 @@ fn rail_button(
             NSCellImagePosition::NSImageLeft
         });
         button.setImageHugsTitle(true);
-        button.setSymbolConfiguration(Some(
-            &NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                if compact { 17.0 } else { 14.0 },
-                0.0,
-            ),
-        ));
+        if crate::apple_runtime::supports_sf_symbols() {
+            button.setSymbolConfiguration(Some(
+                &NSImageSymbolConfiguration::configurationWithPointSize_weight(
+                    if compact { 17.0 } else { 14.0 },
+                    0.0,
+                ),
+            ));
+        }
         button.setContentHuggingPriority_forOrientation(249.0, Axis::Horizontal);
         button.setContentCompressionResistancePriority_forOrientation(249.0, Axis::Horizontal);
         if !compact {
@@ -741,11 +743,13 @@ pub(super) fn populate_header(
         if nav != NAV_ACTIVITY {
             unsafe {
                 button.setContentTintColor(Some(&NSColor::controlAccentColor()));
-                button.setSymbolConfiguration(Some(
-                    &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                        21.0, 0.0,
-                    ),
-                ));
+                if crate::apple_runtime::supports_sf_symbols() {
+                    button.setSymbolConfiguration(Some(
+                        &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
+                            21.0, 0.0,
+                        ),
+                    ));
+                }
             }
         }
         ui::arranged(&actions, &button, false);

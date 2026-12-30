@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the pinned libxkbcommon used by Cocoa-Way's legacy macOS 11 target.
+# Build the pinned libxkbcommon used by Cocoa-Way's legacy macOS target.
 #
 # Homebrew bottles and default source builds use the host SDK's deployment
 # target, which currently raises the app's LSMinimumSystemVersion far above
-# 11.0. This script pins the source, verifies its checksum, and passes an
+# 10.15. This script pins the source, verifies its checksum, and passes an
 # explicit -mmacosx-version-min so the installed dylib can be bundled.
 set -euo pipefail
 
@@ -18,7 +18,7 @@ usage() {
 usage: scripts/build-xkbcommon.sh --arch <arm64|x86_64> --prefix <dir> [options]
 
 Options:
-  --minimum <version>  macOS deployment target (default: 11.0)
+  --minimum <version>  macOS deployment target (default: 10.15)
   --cache <dir>        download/build cache (default: ~/.cache/cocoa-way/xkbcommon)
   --source <dir>       use an existing libxkbcommon source tree
   -h, --help           show this help
@@ -30,7 +30,7 @@ EOF
 
 arch=""
 prefix=""
-minimum="11.0"
+minimum="10.15"
 cache="${XKBCOMMON_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cocoa-way/xkbcommon}"
 source_dir=""
 
