@@ -64,6 +64,11 @@ repository = "softprops/action-gh-release"
 reference = "refs/tags/v3.0.5"
 sha = "88b783939ccdbabad21b9a37510aed7fad5f2e60"
 
+[[actions]]
+repository = "actions/upload-artifact"
+reference = "refs/tags/v7.0.2"
+sha = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+
 [formula]
 # Real public release, downloaded and hashed, not a future release placeholder.
 # This archive matches the published source tag, not subsequent Formula metadata.
