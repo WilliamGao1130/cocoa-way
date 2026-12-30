@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+#[path = "../src/apple_runtime.rs"]
+mod apple_runtime;
 #[path = "../src/i18n.rs"]
 #[allow(unused_imports)] // This standalone harness does not run nested #[test] items.
 mod i18n;
