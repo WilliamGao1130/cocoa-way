@@ -190,15 +190,18 @@ fi
 printf 'Bundled app requires macOS %s or later\n' "${MIN_MACOS}"
 
 # install_name_tool invalidates the ad-hoc signatures Cargo places on Mach-O
-# binaries. Re-sign nested code first so macOS can launch the bundled helpers.
+# binaries, and the x86_64 linker never adds one in the first place. Sign
+# helpers, libraries, and the main executable inside-out, then seal the bundle
+# without --deep so no nested code is validated before it is signed.
 if command -v codesign >/dev/null 2>&1; then
+    for executable in "${APP_EXECUTABLES[@]:1}"; do
+        codesign --force --sign - --timestamp=none "${executable}"
+    done
+
     while IFS= read -r bundled_library; do
         codesign --force --sign - --timestamp=none "${bundled_library}"
     done < <(find "${FRAMEWORKS_DIR}" -type f -print)
 
-    for executable in "${APP_EXECUTABLES[@]}"; do
-        codesign --force --sign - --timestamp=none "${executable}"
-    done
-
-    codesign --force --deep --sign - --timestamp=none "${APP_DIR}"
+    codesign --force --sign - --timestamp=none "${MAIN_BIN}"
+    codesign --force --sign - --timestamp=none "${APP_DIR}"
 fi
