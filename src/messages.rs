@@ -43,6 +43,7 @@ pub enum CompositorMessage {
     ConnectMachine(crate::connections::Connection),
     ReloadMenu,
     LifecycleCleanupReady,
+    TextInputChanged,
     DisconnectClassicConnections,
     CheckContainerSession(ProfileId),
     StartContainerSession(ProfileId),

@@ -57,6 +57,7 @@ mod shutdown;
 mod startup;
 mod startup_diagnostics;
 mod state;
+mod text_input;
 mod wayland_source;
 
 use crate::state::AppState;
@@ -3378,6 +3379,81 @@ fn forward_keyboard_event(
     }
 }
 
+/// Forward macOS input-method events to the focused `zwp_text_input_v3`.
+fn handle_ime(state: &mut AppState, ime: winit::event::Ime) {
+    match ime {
+        winit::event::Ime::Preedit(text, cursor) => {
+            state.text_input.preedit(&text, cursor);
+        }
+        winit::event::Ime::Commit(text) => {
+            if !text.is_empty() {
+                state.text_input.commit(&text);
+            }
+        }
+        winit::event::Ime::Enabled | winit::event::Ime::Disabled => {
+            state.text_input.preedit("", None);
+        }
+    }
+}
+
+/// Allow the platform IME only on the window that owns text input, and keep the
+/// candidate window aligned with the client's cursor rectangle.
+fn apply_text_input_ime(
+    state: &AppState,
+    desktop: &winit::window::Window,
+    rootless_windows: &HashMap<winit::window::WindowId, presentation::RootlessWindow>,
+    rootless: bool,
+) {
+    let active = state.text_input.is_active();
+    let focused = state.focused_toplevel_id();
+    if !rootless {
+        desktop.set_ime_allowed(active);
+        if active {
+            let origin = focused
+                .as_ref()
+                .and_then(|id| state.layout.tile_for_surface(id))
+                .map(|tile| (f64::from(tile.position.x), f64::from(tile.position.y)))
+                .unwrap_or((0.0, 0.0));
+            set_ime_cursor_area(state, desktop, state.scale_factor, origin);
+        }
+        return;
+    }
+    for window in rootless_windows.values() {
+        let allowed = active
+            && focused
+                .as_ref()
+                .is_some_and(|id| &window.surface_id() == id);
+        window.renderer.window.set_ime_allowed(allowed);
+        if allowed {
+            set_ime_cursor_area(
+                state,
+                &window.renderer.window,
+                window.scale_factor,
+                (0.0, 0.0),
+            );
+        }
+    }
+}
+
+fn set_ime_cursor_area(
+    state: &AppState,
+    window: &winit::window::Window,
+    scale: f64,
+    origin: (f64, f64),
+) {
+    let Some(rect) = state.text_input.active_cursor_rect() else {
+        return;
+    };
+    let x = (origin.0 + f64::from(rect.loc.x)) * scale;
+    let y = (origin.1 + f64::from(rect.loc.y)) * scale;
+    let width = (f64::from(rect.size.w) * scale).max(1.0);
+    let height = (f64::from(rect.size.h) * scale).max(1.0);
+    window.set_ime_cursor_area(
+        winit::dpi::PhysicalPosition::new(x.round() as i32, y.round() as i32),
+        winit::dpi::PhysicalSize::new(width.round() as i32, height.round() as i32),
+    );
+}
+
 fn set_keyboard_owner(
     state: &mut AppState,
     keys: &mut input_policy::KeyTransitionReducer<winit::window::WindowId>,
@@ -4715,6 +4791,14 @@ fn create_event_handler(
                         new_scale as i32,
                         log_w,
                         log_h
+                    );
+                }
+                CompositorMessage::TextInputChanged => {
+                    apply_text_input_ime(
+                        &state,
+                        &renderer.window,
+                        &rootless_windows,
+                        presentation_mode.is_rootless(),
                     );
                 }
                 CompositorMessage::Connect(i) => {
@@ -6091,9 +6175,20 @@ fn create_event_handler(
                             event_time,
                         );
                         activate_toplevel(&mut state, Some(rootless.toplevel.wl_surface()));
+                        let active = state.text_input.is_active();
+                        rootless.renderer.window.set_ime_allowed(active);
+                        if active {
+                            set_ime_cursor_area(
+                                &state,
+                                &rootless.renderer.window,
+                                rootless.scale_factor,
+                                (0.0, 0.0),
+                            );
+                        }
                     }
                     WindowEvent::Focused(false) => {
                         let owned_keyboard = key_transitions.owner() == Some(window_id);
+                        rootless.renderer.window.set_ime_allowed(false);
                         retire_input_window(
                             &mut state,
                             &mut key_transitions,
@@ -6102,6 +6197,19 @@ fn create_event_handler(
                         );
                         if owned_keyboard {
                             activate_toplevel(&mut state, None);
+                        }
+                    }
+                    WindowEvent::Ime(ime) => {
+                        handle_ime(&mut state, ime);
+                        let active = state.text_input.is_active();
+                        rootless.renderer.window.set_ime_allowed(active);
+                        if active {
+                            set_ime_cursor_area(
+                                &state,
+                                &rootless.renderer.window,
+                                rootless.scale_factor,
+                                (0.0, 0.0),
+                            );
                         }
                     }
                     WindowEvent::KeyboardInput { event, .. } => {
@@ -6463,6 +6571,7 @@ fn create_event_handler(
                         }
                     }
                     WindowEvent::Focused(false) => {
+                        renderer.window.set_ime_allowed(false);
                         if key_transitions.owner() == Some(window_id) {
                             desktop_keyboard_focus = state
                                 .seat
@@ -6506,6 +6615,11 @@ fn create_event_handler(
                                 );
                             }
                         }
+                        apply_text_input_ime(&state, &renderer.window, &rootless_windows, false);
+                    }
+                    WindowEvent::Ime(ime) => {
+                        handle_ime(&mut state, ime);
+                        apply_text_input_ime(&state, &renderer.window, &rootless_windows, false);
                     }
                     WindowEvent::KeyboardInput { event, .. } => {
                         if pending_input_sample.is_none() {

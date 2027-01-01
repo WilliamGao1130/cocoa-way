@@ -157,6 +157,8 @@ pub struct AppState {
     /// the native title bar appear only on some launches.
     pub rootless_pending_windows:
         std::collections::HashSet<smithay::reexports::wayland_server::backend::ObjectId>,
+    /// `zwp_text_input_v3` instances bridged to the macOS input method.
+    pub text_input: crate::text_input::TextInputState,
     /// Total Wayland surface commits observed since startup. Used for lightweight
     /// performance diagnostics in Container Mode.
     pub commit_counter: u64,
@@ -425,6 +427,7 @@ impl AppState {
             needs_redraw: true,
             rootless_dirty_surfaces: std::collections::HashSet::new(),
             rootless_pending_windows: std::collections::HashSet::new(),
+            text_input: crate::text_input::TextInputState::register(display_handle),
             latency_trace: crate::latency_trace::LatencyTrace::default(),
             trace_input: None,
             trace_forwarded: None,
@@ -907,6 +910,14 @@ impl AppState {
             .iter()
             .find(|toplevel| toplevel.wl_surface() == root)
             .map(|toplevel| toplevel.wl_surface().id())
+    }
+
+    /// Rootless window identity of the surface that currently holds text input.
+    pub fn focused_toplevel_id(
+        &self,
+    ) -> Option<smithay::reexports::wayland_server::backend::ObjectId> {
+        let focus = self.text_input.focus_surface()?;
+        self.root_toplevel_id_for_surface(focus)
     }
 
     /// Unmap a role's scene without destroying its reusable wl_surface.
@@ -1937,6 +1948,11 @@ impl SeatHandler for AppState {
             seat,
             client,
         );
+        if self.text_input.set_focus(focus.cloned()) {
+            let _ = self
+                .loop_signal
+                .send(crate::messages::CompositorMessage::TextInputChanged);
+        }
     }
 }
 pub struct ClientState {
