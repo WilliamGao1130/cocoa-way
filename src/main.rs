@@ -53,6 +53,7 @@ mod render_progress;
 mod runtime_commands;
 mod runtime_paths;
 mod session_lifecycle;
+mod settings;
 mod shutdown;
 mod startup;
 mod startup_diagnostics;
@@ -3414,7 +3415,7 @@ fn apply_text_input_ime(
                 .and_then(|id| state.layout.tile_for_surface(id))
                 .map(|tile| (f64::from(tile.position.x), f64::from(tile.position.y)))
                 .unwrap_or((0.0, 0.0));
-            set_ime_cursor_area(state, desktop, state.scale_factor, origin);
+            set_ime_cursor_area(state, desktop, state.scale_factor, origin, true);
         }
         return;
     }
@@ -3430,6 +3431,7 @@ fn apply_text_input_ime(
                 &window.renderer.window,
                 window.scale_factor,
                 (0.0, 0.0),
+                false,
             );
         }
     }
@@ -3440,14 +3442,34 @@ fn set_ime_cursor_area(
     window: &winit::window::Window,
     scale: f64,
     origin: (f64, f64),
+    pointer_fallback: bool,
 ) {
-    let Some(rect) = state.text_input.active_cursor_rect() else {
+    let area = state
+        .text_input
+        .active_cursor_rect()
+        .map(|rect| {
+            (
+                origin.0 + f64::from(rect.loc.x),
+                origin.1 + f64::from(rect.loc.y),
+                f64::from(rect.size.w).max(1.0),
+                f64::from(rect.size.h).max(1.0),
+            )
+        })
+        .or_else(|| {
+            if !pointer_fallback {
+                return None;
+            }
+            let pointer = state.seat.get_pointer()?;
+            let location = pointer.current_location();
+            Some((location.x, location.y, 1.0, 1.0))
+        });
+    let Some((x, y, width, height)) = area else {
         return;
     };
-    let x = (origin.0 + f64::from(rect.loc.x)) * scale;
-    let y = (origin.1 + f64::from(rect.loc.y)) * scale;
-    let width = (f64::from(rect.size.w) * scale).max(1.0);
-    let height = (f64::from(rect.size.h) * scale).max(1.0);
+    let x = x * scale;
+    let y = y * scale;
+    let width = (width * scale).max(1.0);
+    let height = (height * scale).max(1.0);
     window.set_ime_cursor_area(
         winit::dpi::PhysicalPosition::new(x.round() as i32, y.round() as i32),
         winit::dpi::PhysicalSize::new(width.round() as i32, height.round() as i32),
@@ -4003,7 +4025,11 @@ fn create_event_handler(
     target: &ActiveEventLoop,
     event_proxy: winit::event_loop::EventLoopProxy<()>,
 ) -> Result<impl FnMut(Event<()>, &ActiveEventLoop) + use<>, String> {
-    let presentation_mode = presentation::PresentationMode::from_env();
+    let presentation_mode = std::env::var(presentation::PresentationMode::ENV)
+        .ok()
+        .or_else(settings::presentation)
+        .map(|value| presentation::PresentationMode::parse(Some(&value)))
+        .unwrap_or_default();
     let display_worker_slot = std::env::var(DISPLAY_WORKER_SLOT_ENV).ok();
     let display_worker_parent = std::env::var(DISPLAY_WORKER_PARENT_ENV)
         .ok()
@@ -6183,6 +6209,7 @@ fn create_event_handler(
                                 &rootless.renderer.window,
                                 rootless.scale_factor,
                                 (0.0, 0.0),
+                                false,
                             );
                         }
                     }
@@ -6209,6 +6236,7 @@ fn create_event_handler(
                                 &rootless.renderer.window,
                                 rootless.scale_factor,
                                 (0.0, 0.0),
+                                false,
                             );
                         }
                     }

@@ -41,10 +41,6 @@ impl PresentationMode {
         }
     }
 
-    pub fn from_env() -> Self {
-        Self::parse(std::env::var(Self::ENV).ok().as_deref())
-    }
-
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Desktop => "desktop",

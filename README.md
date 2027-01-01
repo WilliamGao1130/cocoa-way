@@ -148,6 +148,8 @@ The first check or launch after installing or updating Apple Container may downl
 - **Desktop** maps Linux windows into one compositor window. Use it for nested compositors such as niri or Hyprland, or a shared Linux desktop.
 - **Rootless** maps each xdg-toplevel to a native macOS window, forwarding move, resize, minimize, maximize, fullscreen, titles, popups, and per-surface input. Use it for ordinary Wayland applications such as Foot or Firefox, not nested desktop compositors.
 
+Choose the startup default with `presentation = "rootless"` in `~/.config/cocoa-way/settings.toml`; `COCOA_WAY_PRESENTATION=rootless` overrides the file. The setting applies to newly started windows and needs an app restart.
+
 ### Desktop Background (experimental)
 
 To place a Linux desktop behind ordinary macOS application windows:

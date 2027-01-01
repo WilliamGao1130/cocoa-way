@@ -51,10 +51,14 @@ impl TextInputState {
         if let Some(old) = self.focus.take() {
             for instance in self
                 .instances
-                .iter()
+                .iter_mut()
                 .filter(|instance| instance.object.id().same_client_as(&old.id()))
             {
                 instance.object.leave(&old);
+                // Never reuse a caret from a surface that lost text input; a
+                // stale rectangle parks the candidate window at the old caret.
+                instance.cursor_rect = None;
+                instance.pending_rect = None;
             }
         }
         if let Some(new) = focus.as_ref() {
@@ -178,6 +182,9 @@ impl TextInputState {
                     && instance.enabled != enabled
                 {
                     instance.enabled = enabled;
+                    if !enabled {
+                        instance.cursor_rect = None;
+                    }
                     changed = true;
                 }
                 if let Some(rect) = instance.pending_rect.take() {
