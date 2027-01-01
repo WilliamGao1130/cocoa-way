@@ -101,7 +101,7 @@ impl TextInputState {
         let (begin, end) = cursor.unwrap_or((text.len(), text.len()));
         instance
             .object
-            .preedit_string(text, begin as i32, end as i32);
+            .preedit_string(Some(text.to_owned()), begin as i32, end as i32);
         instance.object.done(instance.serial);
         true
     }
@@ -111,7 +111,7 @@ impl TextInputState {
         let Some(instance) = self.active_mut() else {
             return false;
         };
-        instance.object.commit_string(text);
+        instance.object.commit_string(Some(text.to_owned()));
         instance.object.done(instance.serial);
         true
     }
