@@ -152,6 +152,11 @@ pub struct AppState {
     /// submits a new buffer.
     pub rootless_dirty_surfaces:
         std::collections::HashSet<smithay::reexports::wayland_server::backend::ObjectId>,
+    /// Rootless toplevels whose native window waits for the first mapped commit.
+    /// xdg-decoration is negotiated around that point, so deciding earlier made
+    /// the native title bar appear only on some launches.
+    pub rootless_pending_windows:
+        std::collections::HashSet<smithay::reexports::wayland_server::backend::ObjectId>,
     /// Total Wayland surface commits observed since startup. Used for lightweight
     /// performance diagnostics in Container Mode.
     pub commit_counter: u64,
@@ -419,6 +424,7 @@ impl AppState {
             cursor_frame_callbacks: Vec::new(),
             needs_redraw: true,
             rootless_dirty_surfaces: std::collections::HashSet::new(),
+            rootless_pending_windows: std::collections::HashSet::new(),
             latency_trace: crate::latency_trace::LatencyTrace::default(),
             trace_input: None,
             trace_forwarded: None,
@@ -1447,6 +1453,36 @@ impl CompositorHandler for AppState {
         // Resolve the owner before walking the tree. Smithay holds its surface-tree
         // mutex during traversal, so calling get_parent from the visitor deadlocks.
         let root_surface = self.root_toplevel_id_for_surface(surface);
+        // Create the native window only once the toplevel has mapped content.
+        // Clients negotiate xdg-decoration between creating the toplevel and
+        // the first commit; deciding at new_toplevel made the native title bar
+        // depend on request batching.
+        if self.presentation.is_rootless()
+            && let Some(root) = root_surface.clone()
+            && self.rootless_pending_windows.remove(&root)
+        {
+            let mapped = self
+                .toplevels
+                .iter()
+                .find(|toplevel| toplevel.wl_surface().id() == root)
+                .is_some_and(|toplevel| {
+                    smithay::wayland::compositor::with_states(toplevel.wl_surface(), |states| {
+                        states
+                            .cached_state
+                            .get::<SurfaceAttributes>()
+                            .current()
+                            .buffer
+                            .is_some()
+                    })
+                });
+            if mapped {
+                let _ = self.loop_signal.send(
+                    crate::messages::CompositorMessage::RootlessToplevelCreated(root),
+                );
+            } else {
+                self.rootless_pending_windows.insert(root);
+            }
+        }
         let trace_commit = if let Some(commit_arrived_at) = commit_arrived_at {
             let id = crate::latency_trace::next_id();
             let surface_id = format!("{:?}", surface.id());
@@ -1588,11 +1624,10 @@ impl XdgShellHandler for AppState {
             if self.presentation.is_rootless() {
                 self.rootless_dirty_surfaces
                     .insert(surface.wl_surface().id());
-                let _ = self.loop_signal.send(
-                    crate::messages::CompositorMessage::RootlessToplevelCreated(
-                        surface.wl_surface().id(),
-                    ),
-                );
+                // The window itself is created from the first mapped commit; see
+                // commit(), where xdg-decoration has been negotiated.
+                self.rootless_pending_windows
+                    .insert(surface.wl_surface().id());
             } else {
                 self.layout.add_tile(surface.clone());
                 let _ = self
@@ -1663,6 +1698,8 @@ impl XdgShellHandler for AppState {
         self.needs_redraw = true;
     }
     fn toplevel_destroyed(&mut self, surface: smithay::wayland::shell::xdg::ToplevelSurface) {
+        self.rootless_pending_windows
+            .remove(&surface.wl_surface().id());
         // A late callback for an old role must not unmap its replacement.
         if self
             .toplevels
@@ -2021,11 +2058,8 @@ impl XdgDecorationHandler for AppState {
         log::info!("New decoration requested - using server-side");
     }
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
-        let mode = if self.presentation.is_rootless() {
-            DecorationMode::ServerSide
-        } else {
-            mode
-        };
+        // Honour the client's choice: GTK/Firefox draw their own header bar and
+        // force-drawing a native title bar on top produced double decorations.
         toplevel.with_pending_state(|state| {
             state.decoration_mode = Some(mode);
         });

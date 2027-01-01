@@ -4484,15 +4484,21 @@ fn create_event_handler(
                     else {
                         continue;
                     };
-                    // Clients that never negotiated xdg-decoration (GTK4: gnome-terminal, Files;
-                    // Firefox) draw their own header bar; a native title bar on top doubles it.
-                    // Hide it but keep the window titled: a borderless NSWindow can't be resized
+                    // Clients that negotiate ClientSide (GTK header bars) or never
+                    // negotiate xdg-decoration draw their own decorations, so a
+                    // native title bar on top would double them. Hide it but keep
+                    // the window titled: a borderless NSWindow can't be resized
                     // from its edges. Move requests already start a native drag.
+                    use smithay::reexports::wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode;
                     use winit::platform::macos::WindowAttributesExtMacOS;
-                    let client_side_decorations = !(toplevel.with_committed_state(|state| {
-                        state.is_some_and(|state| state.decoration_mode.is_some())
-                    }) || toplevel
-                        .with_pending_state(|state| state.decoration_mode.is_some()));
+                    // Only a negotiated ServerSide mode gets the native title bar.
+                    // ClientSide (GTK header bars) and clients that never negotiate
+                    // xdg-decoration draw their own decorations.
+                    let decoration_mode = toplevel
+                        .with_committed_state(|state| state.and_then(|state| state.decoration_mode))
+                        .or_else(|| toplevel.with_pending_state(|state| state.decoration_mode));
+                    let client_side_decorations =
+                        !matches!(decoration_mode, Some(DecorationMode::ServerSide));
                     let attributes = winit::window::Window::default_attributes()
                         .with_title(presentation::toplevel_title(&toplevel))
                         .with_titlebar_transparent(client_side_decorations)
